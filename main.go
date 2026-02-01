@@ -13,9 +13,39 @@ func main() {
 	lsm := NewLSM()
 
 	http.HandleFunc("/put", func(w http.ResponseWriter, r *http.Request) {
-		logger.Info("handling /put")
+		logger.Info("handling /put request")
 
-		lsm.Put("1", "2")
+		query := r.URL.Query()
+		key := query.Get("key")
+		val := query.Get("value")
+
+		if key == "" || val == "" {
+			w.WriteHeader(400)
+			return
+		}
+
+		lsm.Put(key, val)
+	})
+
+	http.HandleFunc("/get", func(w http.ResponseWriter, r *http.Request) {
+		logger.Info("handling /get request")
+
+		query := r.URL.Query()
+		key := query.Get("key")
+
+		if key == "" {
+			w.WriteHeader(400)
+			return
+		}
+
+		val, found := lsm.Get(key)
+		if !found {
+			w.WriteHeader(404)
+			return
+		}
+
+		w.Write([]byte(val))
+		w.WriteHeader(200)
 	})
 
 	logger.Info("mini-lsm running on :8080...")

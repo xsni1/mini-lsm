@@ -12,5 +12,12 @@ func NewLSM() *LSM {
 }
 
 func (l *LSM) Put(key, value string) {
-	// l.memtable.Size
+	l.memtable.Put(key, value)
+	if l.memtable.ApproxSize > l.memtableSizeLimit {
+
+	}
+}
+
+func (l *LSM) Get(key string) (string, bool) {
+	return l.memtable.Get(key)
 }

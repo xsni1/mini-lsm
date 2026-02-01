@@ -5,13 +5,26 @@ import "github.com/emirpasic/gods/trees/redblacktree"
 type Memtable struct {
 	ApproxSize int
 
-	*redblacktree.Tree
+	tree *redblacktree.Tree
 }
 
 func NewMemtable() *Memtable {
-	return &Memtable{}
+	return &Memtable{
+		tree: redblacktree.NewWithStringComparator(),
+	}
 }
 
 func (m *Memtable) Put(key, value string) {
+	m.ApproxSize += len(key) + len(value)
+	m.tree.Put(key, value)
+}
 
+func (m *Memtable) Get(key string) (string, bool) {
+	val, found := m.tree.Get(key)
+
+	if !found {
+		return "", found
+	}
+
+	return val.(string), found
 }
