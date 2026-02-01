@@ -45,7 +45,6 @@ func main() {
 		}
 
 		w.Write([]byte(val))
-		w.WriteHeader(200)
 	})
 
 	logger.Info("mini-lsm running on :8080...")

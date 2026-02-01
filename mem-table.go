@@ -15,6 +15,10 @@ func NewMemtable() *Memtable {
 }
 
 func (m *Memtable) Put(key, value string) {
+	if _, found := m.tree.Get(key); found {
+		return
+	}
+
 	m.ApproxSize += len(key) + len(value)
 	m.tree.Put(key, value)
 }
