@@ -6,6 +6,9 @@ import (
 	"os"
 )
 
+// sprawdzic to
+// https://github.com/jimmy-bro/mini-lsm/blob/master/pkg/utils/mempool.go#L16
+
 func main() {
 	loglevel := slog.LevelInfo
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: loglevel}))
