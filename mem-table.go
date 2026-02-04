@@ -1,6 +1,8 @@
 package main
 
 import (
+	"strings"
+
 	"github.com/huandu/skiplist"
 )
 
@@ -35,15 +37,38 @@ func (m *Memtable) Get(key string) (string, bool) {
 	return val.(string), found
 }
 
-func (m *Memtable) Scan(upper, lower string) {
+func (m *Memtable) Scan(lower, upper string) *MemtableIterator {
+	lo := m.skiplist.Find(lower)
+
+	// TODO: what happens when something is inserted inbetween?
+	//       element should probably be cloned
+	return &MemtableIterator{
+		cur:   lo,
+		upper: upper,
+	}
 }
 
 type MemtableIterator struct {
+	cur   *skiplist.Element
 	upper string
-	lower string
 }
 
-func (it *MemtableIterator) Key()     {}
-func (it *MemtableIterator) Value()   {}
-func (it *MemtableIterator) Next()    {}
-func (it *MemtableIterator) IsValid() {}
+func (it *MemtableIterator) Key() string {
+	return it.cur.Key().(string)
+}
+
+func (it *MemtableIterator) Value() string {
+	return it.cur.Value.(string)
+}
+
+func (it *MemtableIterator) Next() {
+	it.cur = it.cur.Next()
+
+	if strings.Compare(it.cur.Value.(string), it.upper) == 1 {
+		it.cur = nil
+	}
+}
+
+func (it *MemtableIterator) IsValid() bool {
+	return it.cur != nil
+}
