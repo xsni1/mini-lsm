@@ -2,7 +2,6 @@ package main
 
 import (
 	"container/heap"
-	"fmt"
 	"strings"
 )
 
@@ -68,7 +67,16 @@ func NewMergeIterator(iters ...Iterator) *MergeIterator {
 	heap.Init(&iteratorsHeap)
 
 	for _, iter := range iters {
-		heap.Push(&iteratorsHeap, iter)
+		if iter.IsValid() {
+			heap.Push(&iteratorsHeap, iter)
+		}
+	}
+
+	if iteratorsHeap.Len() == 0 {
+		return &MergeIterator{
+			curIterator:   nil,
+			iteratorsHeap: iteratorsHeap,
+		}
 	}
 
 	return &MergeIterator{
