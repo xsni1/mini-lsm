@@ -12,26 +12,27 @@ type Iterator interface {
 	Next()
 }
 
-type IteratorsHeap []Iterator
+type HeapItem struct {
+	Iterator Iterator
+	Idx      int
+}
+
+type IteratorsHeap []*HeapItem
 
 func (ih IteratorsHeap) Len() int {
 	return len(ih)
 }
 
 func (ih IteratorsHeap) Less(i, j int) bool {
-	if !ih[i].IsValid() && !ih[j].IsValid() {
-		return true
-	}
+	if strings.Compare(ih[i].Iterator.Key(), ih[j].Iterator.Key()) == 0 {
+		if ih[i].Idx < ih[j].Idx {
+			return true
+		}
 
-	if !ih[i].IsValid() {
-		return true
-	}
-
-	if !ih[j].IsValid() {
 		return false
 	}
 
-	if strings.Compare(ih[i].Key(), ih[j].Key()) == -1 {
+	if strings.Compare(ih[i].Iterator.Key(), ih[j].Iterator.Key()) == -1 {
 		return true
 	}
 
@@ -43,22 +44,22 @@ func (ih IteratorsHeap) Swap(i, j int) {
 }
 
 func (ih *IteratorsHeap) Push(x any) {
-	iter := x.(Iterator)
-	*ih = append(*ih, iter)
+	item := x.(*HeapItem)
+	*ih = append(*ih, &HeapItem{Iterator: item.Iterator, Idx: item.Idx})
 }
 
 func (ih *IteratorsHeap) Pop() any {
-	iter := (*ih)[len(*ih)-1]
+	item := (*ih)[len(*ih)-1]
 
 	(*ih)[len(*ih)-1] = nil
 	*ih = (*ih)[:len(*ih)-1]
 
-	return iter
+	return item
 }
 
 type MergeIterator struct {
 	iteratorsHeap IteratorsHeap
-	curIterator   Iterator
+	cur           *HeapItem
 }
 
 func NewMergeIterator(iters ...Iterator) *MergeIterator {
@@ -66,50 +67,60 @@ func NewMergeIterator(iters ...Iterator) *MergeIterator {
 
 	heap.Init(&iteratorsHeap)
 
-	for _, iter := range iters {
+	for i, iter := range iters {
 		if iter.IsValid() {
-			heap.Push(&iteratorsHeap, iter)
+			heap.Push(&iteratorsHeap, &HeapItem{Iterator: iter, Idx: i})
 		}
 	}
 
 	if iteratorsHeap.Len() == 0 {
 		return &MergeIterator{
-			curIterator:   nil,
+			cur:           nil,
 			iteratorsHeap: iteratorsHeap,
 		}
 	}
 
 	return &MergeIterator{
-		curIterator:   heap.Pop(&iteratorsHeap).(Iterator),
+		cur:           heap.Pop(&iteratorsHeap).(*HeapItem),
 		iteratorsHeap: iteratorsHeap,
 	}
 }
 
 func (mi *MergeIterator) Next() {
-	mi.curIterator.Next()
+	prev := mi.cur.Iterator.Key()
 
-	if mi.curIterator.IsValid() {
-		heap.Push(&mi.iteratorsHeap, mi.curIterator)
+	mi.cur.Iterator.Next()
+
+	if mi.cur.Iterator.IsValid() {
+		heap.Push(&mi.iteratorsHeap, mi.cur)
 	}
 
 	if mi.iteratorsHeap.Len() <= 0 {
-		mi.curIterator = nil
+		mi.cur = nil
 		return
 	}
 
-	iter := heap.Pop(&mi.iteratorsHeap).(Iterator)
+	iter := heap.Pop(&mi.iteratorsHeap).(*HeapItem)
 
-	mi.curIterator = iter
+	for iter.Iterator.IsValid() && iter.Iterator.Key() == prev {
+		iter.Iterator.Next()
+		if iter.Iterator.IsValid() {
+			heap.Push(&mi.iteratorsHeap, iter)
+		}
+		iter = heap.Pop(&mi.iteratorsHeap).(*HeapItem)
+	}
+
+	mi.cur = iter
 }
 
 func (mi *MergeIterator) Key() string {
-	return mi.curIterator.Key()
+	return mi.cur.Iterator.Key()
 }
 
 func (mi *MergeIterator) Value() string {
-	return mi.curIterator.Value()
+	return mi.cur.Iterator.Value()
 }
 
 func (mi *MergeIterator) IsValid() bool {
-	return mi.curIterator != nil
+	return mi.cur != nil
 }
