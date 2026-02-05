@@ -19,10 +19,6 @@ func NewMemtable() *Memtable {
 }
 
 func (m *Memtable) Put(key, value string) {
-	// if _, found := m.skiplist.GetValue(key); found {
-	// 	return
-	// }
-
 	m.ApproxSize += len(key) + len(value)
 	m.skiplist.Set(key, value)
 }
@@ -64,7 +60,7 @@ func (it *MemtableIterator) Value() string {
 func (it *MemtableIterator) Next() {
 	it.cur = it.cur.Next()
 
-	if strings.Compare(it.cur.Value.(string), it.upper) == 1 {
+	if it.cur != nil && strings.Compare(it.cur.Value.(string), it.upper) == 1 {
 		it.cur = nil
 	}
 }
