@@ -78,3 +78,36 @@ func (b *Block) Size() int {
 func (b *Block) Empty() bool {
 	return len(b.data) == 0
 }
+
+type BlockIterator struct {
+	block *Block
+	cur   int
+}
+
+func (bi *BlockIterator) CreateAndSeekToFirst(block *Block) {
+	bi.block = block
+	bi.cur = 0
+}
+
+func (bi *BlockIterator) Key() string {
+	offset := bi.block.offsets[bi.cur]
+	keyLen := int(binary.BigEndian.Uint16(bi.block.data[offset : offset+2]))
+
+	return string(bi.block.data[offset+2 : offset+2+keyLen])
+}
+
+func (bi *BlockIterator) Value() string {
+	offset := bi.block.offsets[bi.cur]
+	keyLen := int(binary.BigEndian.Uint16(bi.block.data[offset : offset+2]))
+	valueLen := int(binary.BigEndian.Uint16(bi.block.data[offset+2+keyLen : offset+2+keyLen+2]))
+
+	return string(bi.block.data[offset+2+keyLen+2 : offset+2+keyLen+2+valueLen])
+}
+
+func (bi *BlockIterator) Next() {
+	bi.cur++
+}
+
+func (bi *BlockIterator) IsValid() bool {
+	return bi.cur > len(bi.block.offsets)
+}
