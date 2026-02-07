@@ -9,7 +9,7 @@ import (
 
 func TestSST(t *testing.T) {
 	t.Run("fill block", func(t *testing.T) {
-		sst := NewSST()
+		sst := NewSSTBuilder()
 
 		sst.Add("key", "val")
 
@@ -47,5 +47,47 @@ func TestSST(t *testing.T) {
 		assert.Equal(t, 1025, sst.curBlock.Size())
 		assert.Equal(t, "key-of-long-val-4", sst.firstKey)
 		assert.Equal(t, "key-of-long-val-4", sst.lastKey)
+	})
+
+	t.Run("finish building sst", func(t *testing.T) {
+		sst := NewSSTBuilder()
+
+		sst.Add("key", "val")
+
+		assert.Equal(t, 14, sst.curBlock.Size())
+		assert.Equal(t, "key", sst.firstKey)
+		assert.Equal(t, "key", sst.lastKey)
+
+		sst.Add("key-2", "val-2")
+		assert.Equal(t, 30, sst.curBlock.Size())
+		assert.Equal(t, "key", sst.firstKey)
+		assert.Equal(t, "key-2", sst.lastKey)
+
+		sst.Add("abc", "val-3")
+		assert.Equal(t, 44, sst.curBlock.Size())
+		assert.Equal(t, "key", sst.firstKey)
+		assert.Equal(t, "abc", sst.lastKey)
+
+		sst.Add("key-of-long-val", strings.Repeat("b", 1000))
+		assert.Equal(t, 1065, sst.curBlock.Size())
+		assert.Equal(t, "key", sst.firstKey)
+		assert.Equal(t, "key-of-long-val", sst.lastKey)
+
+		sst.Add("key-of-long-val-2", strings.Repeat("b", 1000))
+		assert.Equal(t, 2088, sst.curBlock.Size())
+		assert.Equal(t, "key", sst.firstKey)
+		assert.Equal(t, "key-of-long-val-2", sst.lastKey)
+
+		sst.Add("key-of-long-val-3", strings.Repeat("x", 1000))
+		assert.Equal(t, 3111, sst.curBlock.Size())
+		assert.Equal(t, "key", sst.firstKey)
+		assert.Equal(t, "key-of-long-val-3", sst.lastKey)
+
+		sst.FinishCurrentBlock()
+
+		sst.Build("1.sst", "12")
+
+		openedSst := OpenSST("1.sst")
+		assert.Equal(t, uint16(3111), openedSst.metaOffset)
 	})
 }
