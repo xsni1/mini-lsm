@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/binary"
+	"strings"
 )
 
 // TODO: experiment with torn writes?
@@ -89,19 +90,33 @@ func (bi *BlockIterator) CreateAndSeekToFirst(block *Block) {
 	bi.cur = 0
 }
 
-func (bi *BlockIterator) Key() string {
-	offset := bi.block.offsets[bi.cur]
-	keyLen := int(binary.BigEndian.Uint16(bi.block.data[offset : offset+2]))
+func (bi *BlockIterator) CreateAndSeekToKey(block *Block, key string) {
+	lo := 0
+	hi := len(block.offsets) - 1
 
-	return string(bi.block.data[offset+2 : offset+2+keyLen])
+	for lo < hi {
+		mid := (lo + hi) / 2
+		if strings.Compare(block.getKeyFromIdx(mid), key) == -1 {
+			lo = mid + 1
+		} else {
+			hi = mid
+		}
+	}
+
+	if lo == len(block.offsets) - 1 {
+		panic("no key in range")
+	}
+
+	bi.block = block
+	bi.cur = lo
+}
+
+func (bi *BlockIterator) Key() string {
+	return bi.block.getKeyFromIdx(bi.cur)
 }
 
 func (bi *BlockIterator) Value() string {
-	offset := bi.block.offsets[bi.cur]
-	keyLen := int(binary.BigEndian.Uint16(bi.block.data[offset : offset+2]))
-	valueLen := int(binary.BigEndian.Uint16(bi.block.data[offset+2+keyLen : offset+2+keyLen+2]))
-
-	return string(bi.block.data[offset+2+keyLen+2 : offset+2+keyLen+2+valueLen])
+	return bi.block.getValueFromIdx(bi.cur)
 }
 
 func (bi *BlockIterator) Next() {
@@ -110,4 +125,19 @@ func (bi *BlockIterator) Next() {
 
 func (bi *BlockIterator) IsValid() bool {
 	return bi.cur > len(bi.block.offsets)
+}
+
+func (bi *Block) getKeyFromIdx(idx int) string {
+	offset := bi.offsets[idx]
+	keyLen := int(binary.BigEndian.Uint16(bi.data[offset : offset+2]))
+
+	return string(bi.data[offset+2 : offset+2+keyLen])
+}
+
+func (bi *Block) getValueFromIdx(idx int) string {
+	offset := bi.offsets[idx]
+	keyLen := int(binary.BigEndian.Uint16(bi.data[offset : offset+2]))
+	valueLen := int(binary.BigEndian.Uint16(bi.data[offset+2+keyLen : offset+2+keyLen+2]))
+
+	return string(bi.data[offset+2+keyLen+2 : offset+2+keyLen+2+valueLen])
 }

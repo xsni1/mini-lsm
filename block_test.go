@@ -105,4 +105,45 @@ func TestBlock(t *testing.T) {
 		assert.Equal(t, strings.Repeat("a", 1000), iter.Key())
 		assert.Equal(t, strings.Repeat("b", 1000), iter.Value())
 	})
+
+	t.Run("block iterator - create and seek", func(t *testing.T) {
+		block := NewBlock()
+		assert.Equal(t, 2, block.Size())
+
+		assert.True(t, block.Add("1", "2"))
+		assert.Equal(t, 10, block.Size())
+
+		assert.True(t, block.Add("2", "3"))
+		assert.Equal(t, 18, block.Size())
+
+		assert.True(t, block.Add("4", "5"))
+		assert.Equal(t, 26, block.Size())
+
+		assert.True(t, block.Add(strings.Repeat("a", 1000), strings.Repeat("b", 1000)))
+		assert.Equal(t, 2032, block.Size())
+
+		assert.True(t, block.Add(strings.Repeat("b", 1000), strings.Repeat("b", 1000)))
+		assert.Equal(t, 4038, block.Size())
+
+		iter := &BlockIterator{}
+		iter.CreateAndSeekToKey(block, "2")
+
+		assert.Equal(t, "2", iter.Key())
+		assert.Equal(t, "3", iter.Value())
+
+		iter2 := &BlockIterator{}
+		iter2.CreateAndSeekToKey(block, "4")
+
+		assert.Equal(t, "4", iter2.Key())
+		assert.Equal(t, "5", iter2.Value())
+
+		iter3 := &BlockIterator{}
+		iter3.CreateAndSeekToKey(block, "3")
+
+		assert.Equal(t, "4", iter2.Key())
+		assert.Equal(t, "5", iter2.Value())
+
+		iter4 := &BlockIterator{}
+		assert.Panics(t, func() { iter4.CreateAndSeekToKey(block, "x") })
+	})
 }

@@ -50,3 +50,12 @@ func (s *SST) Add(key, value string) {
 		panic("catastrophe")
 	}
 }
+
+
+// musimy miec strukture mapująca id_sst -> sstable
+// co istotne, sstable nie może mieć na sobie pola data, bo to bez sensu
+// mając sam sstable mamy jego offsety, dzieki temu na zyczenie mozemy zaladowac konkretny blok z dysku
+
+// w ramach iteratora
+// musimy miec id sstable (albo juz go wyciagnac wczesniej)
+// majac sstable i fd (czy cos innego moze?) mozemy odczytac co chcemy
