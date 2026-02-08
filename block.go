@@ -124,7 +124,7 @@ func (bi *BlockIterator) Next() {
 }
 
 func (bi *BlockIterator) IsValid() bool {
-	return bi.cur > len(bi.block.offsets)
+	return bi.cur < len(bi.block.offsets)
 }
 
 func (bi *Block) getKeyFromIdx(idx int) string {

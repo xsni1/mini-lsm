@@ -88,7 +88,9 @@ func (s *SSTBuilder) Build(path, id string) *SST {
 	file.Write(buf)
 
 	return &SST{
-		file: file,
+		file:       file,
+		metaOffset: uint16(len(s.data)),
+		meta:       s.meta,
 	}
 }
 
@@ -171,12 +173,73 @@ func OpenSST(path string) *SST {
 	}
 }
 
+func (s *SST) ReadBlockAtIdx(idx int) []byte {
+	if idx >= len(s.meta) {
+		panic("read outside block")
+	}
+
+	var endOffset int
+	if idx+1 < len(s.meta) {
+		endOffset = s.meta[idx+1].offset
+	} else {
+		endOffset = int(s.metaOffset)
+	}
+
+	buf := make([]byte, endOffset-s.meta[idx].offset)
+	_, err := s.file.ReadAt(buf, int64(s.meta[idx].offset))
+
+	if err != nil {
+		panic("reading at offset: " + err.Error())
+	}
+
+	return buf
+}
+
 type SSTIterator struct {
-	// curBlockIterator
-	// curIdx
+	sst              *SST
+	curIdx           int
+	curBlockIterator *BlockIterator
 }
 
 func (si *SSTIterator) CreateAndSeekToFirst(sst *SST) {
+	block := NewBlock()
+	block.Decode(sst.ReadBlockAtIdx(0))
+	blockIter := &BlockIterator{}
+	blockIter.CreateAndSeekToFirst(block)
+
+	si.curIdx = 0
+	si.curBlockIterator = blockIter
+	si.sst = sst
+}
+
+func (si *SSTIterator) Next() {
+	si.curBlockIterator.Next()
+
+	if !si.curBlockIterator.IsValid() {
+		si.curIdx++
+		if len(si.sst.meta) <= si.curIdx {
+			return
+		}
+
+		block := NewBlock()
+		block.Decode(si.sst.ReadBlockAtIdx(si.curIdx))
+
+		blockIter := &BlockIterator{}
+		blockIter.CreateAndSeekToFirst(block)
+		si.curBlockIterator = blockIter
+	}
+}
+
+func (si *SSTIterator) Key() string {
+	return si.curBlockIterator.Key()
+}
+
+func (si *SSTIterator) Value() string {
+	return si.curBlockIterator.Value()
+}
+
+func (si *SSTIterator) IsValid() bool {
+	return si.curBlockIterator.IsValid()
 }
 
 // musimy miec strukture mapująca id_sst -> sstable
