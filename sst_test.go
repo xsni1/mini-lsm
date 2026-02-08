@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"strings"
 	"testing"
 
@@ -84,10 +85,12 @@ func TestSST(t *testing.T) {
 		assert.Equal(t, "key-of-long-val-3", sst.lastKey)
 
 		sst.FinishCurrentBlock()
-
 		sst.Build("1.sst", "12")
 
 		openedSst := OpenSST("1.sst")
+		defer os.Remove("1.sst")
+
 		assert.Equal(t, uint16(3111), openedSst.metaOffset)
+		assert.Equal(t, sst.meta, openedSst.meta)
 	})
 }

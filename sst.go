@@ -97,11 +97,45 @@ func (s *SSTBuilder) EncodeMeta() []byte {
 
 	for _, meta := range s.meta {
 		buf = binary.BigEndian.AppendUint16(buf, uint16(meta.offset))
+
+		buf = binary.BigEndian.AppendUint16(buf, uint16(len(meta.firstKey)))
 		buf = append(buf, []byte(meta.firstKey)...)
+
+		buf = binary.BigEndian.AppendUint16(buf, uint16(len(meta.lastKey)))
 		buf = append(buf, []byte(meta.lastKey)...)
 	}
 
 	return buf
+}
+
+func DecodeMeta(buf []byte) []BlockMeta {
+	meta := []BlockMeta{}
+
+	idx := 0
+	for idx < len(buf) {
+		offset := binary.BigEndian.Uint16(buf[idx : idx+2])
+		idx += 2
+
+		firstLen := binary.BigEndian.Uint16(buf[idx : idx+2])
+		idx += 2
+
+		firstKey := buf[idx : idx+int(firstLen)]
+		idx += int(firstLen)
+
+		lastLen := binary.BigEndian.Uint16(buf[idx : idx+2])
+		idx += 2
+
+		lastKey := buf[idx : idx+int(lastLen)]
+		idx += int(lastLen)
+
+		meta = append(meta, BlockMeta{
+			offset:   int(offset),
+			firstKey: string(firstKey),
+			lastKey:  string(lastKey),
+		})
+	}
+
+	return meta
 }
 
 func OpenSST(path string) *SST {
@@ -122,10 +156,18 @@ func OpenSST(path string) *SST {
 	}
 
 	metaOffset := binary.BigEndian.Uint16(rawMetaOffset)
+	metaBuf := make([]byte, int(stat.Size())-int(metaOffset)-2)
+	_, err = file.ReadAt(metaBuf, int64(metaOffset))
+	if err != nil {
+		panic("reading file meta")
+	}
+
+	meta := DecodeMeta(metaBuf)
 
 	return &SST{
 		metaOffset: metaOffset,
 		file:       file,
+		meta:       meta,
 	}
 }
 
