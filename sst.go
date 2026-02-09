@@ -2,7 +2,9 @@ package main
 
 import (
 	"encoding/binary"
+	"fmt"
 	"os"
+	"strings"
 )
 
 type BlockMeta struct {
@@ -208,6 +210,42 @@ func (si *SSTIterator) CreateAndSeekToFirst(sst *SST) {
 	blockIter.CreateAndSeekToFirst(block)
 
 	si.curIdx = 0
+	si.curBlockIterator = blockIter
+	si.sst = sst
+}
+
+func (si *SSTIterator) CreateAndSeekToKey(sst *SST, key string) {
+	// last block whose first key is smaller than `key`
+	// key: 'j'
+	// [a - b] [c - e] [f - g] [h - k] [l - o]
+	//	 						  ^
+	lo := 0
+	hi := len(sst.meta) - 1
+	for lo <= hi {
+		mid := (lo + hi) / 2
+		if strings.Compare(sst.meta[mid].firstKey, key) < 0 {
+			lo = mid + 1
+		} else {
+			hi = mid - 1
+		}
+	}
+	blkIdx := lo - 1
+
+	// If no block may contain our key, we create an invalid iterator
+	if blkIdx == -1 {
+		fmt.Println("not found")
+
+		invalidBlockIter := &BlockIterator{}
+		invalidBlockIter.CreateAndSeekToFirst(NewBlock())
+		si.curBlockIterator = invalidBlockIter
+		si.sst = sst
+		return
+	}
+
+	block := NewBlock()
+	block.Decode(sst.ReadBlockAtIdx(blkIdx))
+	blockIter := &BlockIterator{}
+	blockIter.CreateAndSeekToKey(block, key)
 	si.curBlockIterator = blockIter
 	si.sst = sst
 }

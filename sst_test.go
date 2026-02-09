@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -215,7 +216,56 @@ func TestSST(t *testing.T) {
 		sstIter.Next()
 		assert.Equal(t, "key-of-long-val-4", sstIter.Key())
 		assert.Equal(t, strings.Repeat("b", 1000), sstIter.Value())
+	})
 
-		// assert.True(t, sstIter.IsValid())
+	t.Run("sst - create and seek to key", func(t *testing.T) {
+		sstBuilder := NewSSTBuilder()
+
+		sstBuilder.Add("key", "val")
+		assert.Equal(t, 14, sstBuilder.curBlock.Size())
+		assert.Equal(t, "key", sstBuilder.firstKey)
+		assert.Equal(t, "key", sstBuilder.lastKey)
+
+		sstBuilder.Add("key-2", "val-2")
+		assert.Equal(t, 30, sstBuilder.curBlock.Size())
+		assert.Equal(t, "key", sstBuilder.firstKey)
+		assert.Equal(t, "key-2", sstBuilder.lastKey)
+
+		sstBuilder.Add("abc", "val-3")
+		assert.Equal(t, 44, sstBuilder.curBlock.Size())
+		assert.Equal(t, "key", sstBuilder.firstKey)
+		assert.Equal(t, "abc", sstBuilder.lastKey)
+
+		sstBuilder.Add("key-of-long-val", strings.Repeat("b", 1000))
+		assert.Equal(t, 1065, sstBuilder.curBlock.Size())
+		assert.Equal(t, "key", sstBuilder.firstKey)
+		assert.Equal(t, "key-of-long-val", sstBuilder.lastKey)
+
+		sstBuilder.Add("key-of-long-val-2", strings.Repeat("b", 1000))
+		assert.Equal(t, 2088, sstBuilder.curBlock.Size())
+		assert.Equal(t, "key", sstBuilder.firstKey)
+		assert.Equal(t, "key-of-long-val-2", sstBuilder.lastKey)
+
+		sstBuilder.Add("key-of-long-val-3", strings.Repeat("b", 1000))
+		assert.Equal(t, 3111, sstBuilder.curBlock.Size())
+		assert.Equal(t, "key", sstBuilder.firstKey)
+		assert.Equal(t, "key-of-long-val-3", sstBuilder.lastKey)
+
+		// block overflow
+		sstBuilder.Add("key-of-long-val-4", strings.Repeat("b", 1000))
+		assert.Equal(t, 1025, sstBuilder.curBlock.Size())
+		assert.Equal(t, "key-of-long-val-4", sstBuilder.firstKey)
+		assert.Equal(t, "key-of-long-val-4", sstBuilder.lastKey)
+
+		sstBuilder.FinishCurrentBlock()
+		assert.Equal(t, 2, len(sstBuilder.meta))
+
+
+		sst := sstBuilder.Build("2.sst", "12")
+		defer os.Remove("2.sst")
+
+		sstIter := &SSTIterator{}
+		sstIter.CreateAndSeekToKey(sst, "kez")
+		assert.False(t, sstIter.IsValid())
 	})
 }

@@ -144,6 +144,7 @@ func TestBlock(t *testing.T) {
 		assert.Equal(t, "5", iter2.Value())
 
 		iter4 := &BlockIterator{}
-		assert.Panics(t, func() { iter4.CreateAndSeekToKey(block, "x") })
+		iter4.CreateAndSeekToKey(block, "x")
+		assert.False(t, iter4.IsValid())
 	})
 }

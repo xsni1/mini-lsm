@@ -90,6 +90,7 @@ func (bi *BlockIterator) CreateAndSeekToFirst(block *Block) {
 	bi.cur = 0
 }
 
+// Returns first element that is greater than the key
 func (bi *BlockIterator) CreateAndSeekToKey(block *Block, key string) {
 	lo := 0
 	hi := len(block.offsets) - 1
@@ -103,12 +104,13 @@ func (bi *BlockIterator) CreateAndSeekToKey(block *Block, key string) {
 		}
 	}
 
-	if lo == len(block.offsets) - 1 {
-		panic("no key in range")
+	bi.cur = lo
+	if lo == len(block.offsets)-1 {
+		// we set bi.cur out of bounds, so the iterator is invalid
+		bi.cur = len(block.offsets)
 	}
 
 	bi.block = block
-	bi.cur = lo
 }
 
 func (bi *BlockIterator) Key() string {
