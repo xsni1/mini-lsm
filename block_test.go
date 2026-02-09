@@ -106,7 +106,7 @@ func TestBlock(t *testing.T) {
 		assert.Equal(t, strings.Repeat("b", 1000), iter.Value())
 	})
 
-	t.Run("block iterator - create and seek", func(t *testing.T) {
+	t.Run("block iterator - create and seek - valid, invalid", func(t *testing.T) {
 		block := NewBlock()
 		assert.Equal(t, 2, block.Size())
 
@@ -125,26 +125,41 @@ func TestBlock(t *testing.T) {
 		assert.True(t, block.Add(strings.Repeat("b", 1000), strings.Repeat("b", 1000)))
 		assert.Equal(t, 4038, block.Size())
 
+		assert.True(t, block.Add("y", "qwe"))
+		assert.Equal(t, 4048, block.Size())
+
 		iter := &BlockIterator{}
 		iter.CreateAndSeekToKey(block, "2")
-
+		assert.True(t, iter.IsValid())
 		assert.Equal(t, "2", iter.Key())
 		assert.Equal(t, "3", iter.Value())
 
 		iter2 := &BlockIterator{}
 		iter2.CreateAndSeekToKey(block, "4")
-
+		assert.True(t, iter2.IsValid())
 		assert.Equal(t, "4", iter2.Key())
 		assert.Equal(t, "5", iter2.Value())
 
 		iter3 := &BlockIterator{}
 		iter3.CreateAndSeekToKey(block, "3")
-
+		assert.True(t, iter3.IsValid())
 		assert.Equal(t, "4", iter2.Key())
 		assert.Equal(t, "5", iter2.Value())
 
 		iter4 := &BlockIterator{}
-		iter4.CreateAndSeekToKey(block, "x")
-		assert.False(t, iter4.IsValid())
+		iter4.CreateAndSeekToKey(block, "o")
+		assert.True(t, iter4.IsValid())
+		assert.Equal(t, "y", iter4.Key())
+		assert.Equal(t, "qwe", iter4.Value())
+
+		iter5 := &BlockIterator{}
+		iter5.CreateAndSeekToKey(block, "z")
+		assert.False(t, iter5.IsValid())
+
+		iter6 := &BlockIterator{}
+		iter6.CreateAndSeekToKey(block, "1")
+		assert.True(t, iter6.IsValid())
+		assert.Equal(t, "1", iter6.Key())
+		assert.Equal(t, "2", iter6.Value())
 	})
 }
