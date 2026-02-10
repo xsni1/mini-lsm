@@ -1,6 +1,8 @@
 package main
 
 import (
+	"fmt"
+	"os"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -45,6 +47,30 @@ func TestMemtable(t *testing.T) {
 
 			iter.Next()
 			i++
+		}
+	})
+
+	t.Run("memtable flush", func(t *testing.T) {
+		memtable := NewMemtable()
+
+		memtable.Put("aaaa", "val1")
+		memtable.Put("bbbb", "val2")
+		memtable.Put("cccc", "val3")
+		memtable.Put("dddd", "val4")
+		memtable.Put("eeee", "val5")
+		memtable.Put("ffff", "val6")
+		memtable.Put("gggg", "val7")
+		memtable.Put("hhhh", "val8")
+
+		sst := memtable.Flush("test1.sst", "id")
+		defer os.Remove("test1.sst")
+
+		iter := &SSTIterator{}
+		iter.CreateAndSeekToFirst(sst)
+
+		for iter.IsValid() {
+			fmt.Println(iter.Key(), iter.Value())
+			iter.Next()
 		}
 	})
 }

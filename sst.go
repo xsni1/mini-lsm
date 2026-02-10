@@ -58,6 +58,11 @@ func (s *SSTBuilder) Add(key, value string) {
 }
 
 func (s *SSTBuilder) FinishCurrentBlock() {
+	// TODO check if block empty?
+	if s.curBlock.Empty() {
+		return
+	}
+
 	encodedBlock := s.curBlock.Encode()
 	s.meta = append(s.meta, BlockMeta{
 		offset:   len(s.data),
@@ -279,4 +284,3 @@ func (si *SSTIterator) Value() string {
 func (si *SSTIterator) IsValid() bool {
 	return si.curBlockIterator.IsValid()
 }
-

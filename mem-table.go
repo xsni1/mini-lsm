@@ -44,6 +44,20 @@ func (m *Memtable) Scan(lower, upper string) *MemtableIterator {
 	}
 }
 
+func (m *Memtable) Flush(path, sstId string) *SST {
+	builder := NewSSTBuilder()
+	cur := m.skiplist.Front()
+
+	for cur != nil {
+		builder.Add(cur.Key().(string), cur.Value.(string))
+		cur = cur.Next()
+	}
+
+	builder.FinishCurrentBlock()
+
+	return builder.Build(path, sstId)
+}
+
 type MemtableIterator struct {
 	cur   *skiplist.Element
 	upper string
