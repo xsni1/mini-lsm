@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -95,52 +94,6 @@ func TestSST(t *testing.T) {
 		assert.Equal(t, sst.meta, openedSst.meta)
 	})
 
-	// t.Run("sst iterator", func(t *testing.T) {
-	// 	sstBuilder := NewSSTBuilder()
-
-	// 	sstBuilder.Add("key", "val")
-
-	// 	assert.Equal(t, 14, sstBuilder.curBlock.Size())
-	// 	assert.Equal(t, "key", sstBuilder.firstKey)
-	// 	assert.Equal(t, "key", sstBuilder.lastKey)
-
-	// 	sstBuilder.Add("key-2", "val-2")
-	// 	assert.Equal(t, 30, sstBuilder.curBlock.Size())
-	// 	assert.Equal(t, "key", sstBuilder.firstKey)
-	// 	assert.Equal(t, "key-2", sstBuilder.lastKey)
-
-	// 	sstBuilder.Add("abc", "val-3")
-	// 	assert.Equal(t, 44, sstBuilder.curBlock.Size())
-	// 	assert.Equal(t, "key", sstBuilder.firstKey)
-	// 	assert.Equal(t, "abc", sstBuilder.lastKey)
-
-	// 	sstBuilder.Add("key-of-long-val", strings.Repeat("b", 1000))
-	// 	assert.Equal(t, 1065, sstBuilder.curBlock.Size())
-	// 	assert.Equal(t, "key", sstBuilder.firstKey)
-	// 	assert.Equal(t, "key-of-long-val", sstBuilder.lastKey)
-
-	// 	sstBuilder.Add("key-of-long-val-2", strings.Repeat("b", 1000))
-	// 	assert.Equal(t, 2088, sstBuilder.curBlock.Size())
-	// 	assert.Equal(t, "key", sstBuilder.firstKey)
-	// 	assert.Equal(t, "key-of-long-val-2", sstBuilder.lastKey)
-
-	// 	sstBuilder.Add("key-of-long-val-3", strings.Repeat("b", 1000))
-	// 	assert.Equal(t, 3111, sstBuilder.curBlock.Size())
-	// 	assert.Equal(t, "key", sstBuilder.firstKey)
-	// 	assert.Equal(t, "key-of-long-val-3", sstBuilder.lastKey)
-
-	// 	// block overflow
-	// 	sstBuilder.Add("key-of-long-val-4", strings.Repeat("b", 1000))
-	// 	assert.Equal(t, 1025, sstBuilder.curBlock.Size())
-	// 	assert.Equal(t, "key-of-long-val-4", sstBuilder.firstKey)
-	// 	assert.Equal(t, "key-of-long-val-4", sstBuilder.lastKey)
-
-	// 	sst := sstBuilder.Build("2.sst", "2")
-	// 	defer os.Remove("2.sst")
-
-	// 	block0 := sst.ReadBlockAtIdx(0)
-	// })
-
 	t.Run("sst iterator", func(t *testing.T) {
 		sstBuilder := NewSSTBuilder()
 
@@ -221,34 +174,34 @@ func TestSST(t *testing.T) {
 	t.Run("sst - create and seek to key", func(t *testing.T) {
 		sstBuilder := NewSSTBuilder()
 
+		sstBuilder.Add("abc", "val-3")
+		assert.Equal(t, 16, sstBuilder.curBlock.Size())
+		assert.Equal(t, "abc", sstBuilder.firstKey)
+		assert.Equal(t, "abc", sstBuilder.lastKey)
+
 		sstBuilder.Add("key", "val")
-		assert.Equal(t, 14, sstBuilder.curBlock.Size())
-		assert.Equal(t, "key", sstBuilder.firstKey)
+		assert.Equal(t, 28, sstBuilder.curBlock.Size())
+		assert.Equal(t, "abc", sstBuilder.firstKey)
 		assert.Equal(t, "key", sstBuilder.lastKey)
 
 		sstBuilder.Add("key-2", "val-2")
-		assert.Equal(t, 30, sstBuilder.curBlock.Size())
-		assert.Equal(t, "key", sstBuilder.firstKey)
-		assert.Equal(t, "key-2", sstBuilder.lastKey)
-
-		sstBuilder.Add("abc", "val-3")
 		assert.Equal(t, 44, sstBuilder.curBlock.Size())
-		assert.Equal(t, "key", sstBuilder.firstKey)
-		assert.Equal(t, "abc", sstBuilder.lastKey)
+		assert.Equal(t, "abc", sstBuilder.firstKey)
+		assert.Equal(t, "key-2", sstBuilder.lastKey)
 
 		sstBuilder.Add("key-of-long-val", strings.Repeat("b", 1000))
 		assert.Equal(t, 1065, sstBuilder.curBlock.Size())
-		assert.Equal(t, "key", sstBuilder.firstKey)
+		assert.Equal(t, "abc", sstBuilder.firstKey)
 		assert.Equal(t, "key-of-long-val", sstBuilder.lastKey)
 
 		sstBuilder.Add("key-of-long-val-2", strings.Repeat("b", 1000))
 		assert.Equal(t, 2088, sstBuilder.curBlock.Size())
-		assert.Equal(t, "key", sstBuilder.firstKey)
+		assert.Equal(t, "abc", sstBuilder.firstKey)
 		assert.Equal(t, "key-of-long-val-2", sstBuilder.lastKey)
 
 		sstBuilder.Add("key-of-long-val-3", strings.Repeat("b", 1000))
 		assert.Equal(t, 3111, sstBuilder.curBlock.Size())
-		assert.Equal(t, "key", sstBuilder.firstKey)
+		assert.Equal(t, "abc", sstBuilder.firstKey)
 		assert.Equal(t, "key-of-long-val-3", sstBuilder.lastKey)
 
 		// block overflow
@@ -267,5 +220,21 @@ func TestSST(t *testing.T) {
 		sstIter := &SSTIterator{}
 		sstIter.CreateAndSeekToKey(sst, "kez")
 		assert.False(t, sstIter.IsValid())
+
+		expected := [][]string{
+			{"key-2", "val-2"},
+			{"key-of-long-val", strings.Repeat("b", 1000)},
+			{"key-of-long-val-2", strings.Repeat("b", 1000)},
+			{"key-of-long-val-3", strings.Repeat("b", 1000)},
+			{"key-of-long-val-4", strings.Repeat("b", 1000)},
+		}
+		sstIter.CreateAndSeekToKey(sst, "key-2")
+		i := 0
+		for sstIter.IsValid() {
+			assert.Equal(t, expected[i][0], sstIter.Key())
+			assert.Equal(t, expected[i][1], sstIter.Value())
+			sstIter.Next()
+			i++
+		}
 	})
 }
