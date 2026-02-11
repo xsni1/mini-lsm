@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/huandu/skiplist"
@@ -44,7 +45,7 @@ func (m *Memtable) Scan(lower, upper string) *MemtableIterator {
 	}
 }
 
-func (m *Memtable) Flush(path, sstId string) *SST {
+func (m *Memtable) Flush(path string, sstId int64) *SST {
 	builder := NewSSTBuilder()
 	cur := m.skiplist.Front()
 
@@ -55,7 +56,7 @@ func (m *Memtable) Flush(path, sstId string) *SST {
 
 	builder.FinishCurrentBlock()
 
-	return builder.Build(path, sstId)
+	return builder.Build(fmt.Sprintf(path, sstId))
 }
 
 type MemtableIterator struct {

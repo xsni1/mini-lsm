@@ -62,7 +62,7 @@ func TestMemtable(t *testing.T) {
 		memtable.Put("gggg", "val7")
 		memtable.Put("hhhh", "val8")
 
-		sst := memtable.Flush("test1.sst", "id")
+		sst := memtable.Flush("%d.sst", 1)
 		defer os.Remove("test1.sst")
 
 		iter := &SSTIterator{}

@@ -3,47 +3,57 @@ package main
 import (
 	"fmt"
 	"sync"
+	"sync/atomic"
+	"time"
 )
 
 type LSM struct {
+	memtableId         atomic.Int64
+	memtablesPath      string
 	memtableSizeLimit  int
 	memtableMaxAmount  int
 	memtable           *Memtable
 	immutableMemtables []*Memtable
 	memtablesMu        sync.RWMutex
-	l0sstables         []SST
+	l0sstables         []*SST
 	stateMu            sync.Mutex
 }
 
 func NewLSM() *LSM {
-	return &LSM{
+	lsm := &LSM{
+		memtableId:         atomic.Int64{},
+		memtablesPath:      "%d.sst",
 		memtableSizeLimit:  20,
 		memtableMaxAmount:  2,
-		immutableMemtables: make([]*Memtable, 0),
 		memtable:           NewMemtable(),
+		immutableMemtables: make([]*Memtable, 0),
+		memtablesMu:        sync.RWMutex{},
+		l0sstables:         make([]*SST, 0),
+		stateMu:            sync.Mutex{},
 	}
+
+	lsm.runFlusherThread()
+
+	return lsm
 }
 
 func (l *LSM) Put(key, value string) {
-	// 1. put do memtable
-	// 2. jesli memtable jest pelny, stworzyc nowy memtable
-	// 3. jesli max ilosc memtable zflushowac memtable to do sstable
-	// 4. zapisac sst do mapy
+	fmt.Println("mm id: ", l.memtableId.Load(), "mm size: ", l.memtable.ApproxSize)
 
-	// tutaj lock bo korzystamy z aktualnego memtable
+	l.memtablesMu.RLock()
 	l.memtable.Put(key, value)
+	l.memtablesMu.RUnlock()
 
-	fmt.Printf("memtable size: %d\n", l.memtable.ApproxSize)
-
-	// w momencie gdy memtable jest bliski limitu dwa wątki mogą jednoczesnie
-	// probowac stworzenie nowego memtable
 	if l.memtable.ApproxSize >= l.memtableSizeLimit {
-		// nadal moze byc tak ze dwa wątki znajdą się w tym miejscu
+		// Multiple threads could potentially see memtable as above its size limit
+		// at the same time, which could lead to creating multiple memtables.
+		// Hence we lock here and check the condition again below.
 		l.stateMu.Lock()
 
-		// dlatego po przejsciu locka sprawdzamy jeszcze raz warunek czy byc moze tymczasem memtable nie zostal juz stworzony
 		if l.memtable.ApproxSize >= l.memtableSizeLimit {
-			// Write lock to prevent any reads get some in-flight state of our immutable memtables / memtable
+			fmt.Println("freezing memtable")
+
+			// Write lock to prevent any reads to get some in-flight state of our immutable memtables / memtable
 			l.memtablesMu.Lock()
 			l.immutableMemtables = append(l.immutableMemtables, l.memtable)
 			l.memtable = NewMemtable()
@@ -68,23 +78,36 @@ func (l *LSM) Get(key string) (string, bool) {
 	return "", false
 }
 
-func (l *LSM) TryFreezeOldestMemtable() {
+func (l *LSM) TryFlushOldestMemtable() {
 	if l.memtableMaxAmount < len(l.immutableMemtables) {
+		fmt.Println("flushing memtable")
+		// TODO: in the future there should probably be stateMu taken
 
-		// oldestMemtable := l.immutableMemtables[0]
+		// memtable rlock?
 
-		// obie operacje powinny byc w jednym locku raczej, bo
-		// nie chemy aby odbyl sie Get() gdy memtable juz nie ma w pamieci
-		// i nie jest jeszcze na dysku w postaci sstable
-		// raczej chcemy plik zrobic przed wzieciem locka? zeby ogranicznyc
-		// obszar krytyczny
+		oldestMemtable := l.immutableMemtables[0]
+		sst := oldestMemtable.Flush(l.memtablesPath, l.memtableId.Load())
+		l.memtableId.Add(1)
 
-		// usunac ją z tablicy
-		// zapisac jako plik
+		l.memtablesMu.Lock()
 
-		// 1. zrobic sstable i zapisac na dysk
-		// 2. write lock zeby nic nie czytalo
-		// 3. usunac memtable
-		// 4. dodac sstable do l0sstables
+		l.immutableMemtables = l.immutableMemtables[1:]
+		l.l0sstables = append(l.l0sstables, sst)
+
+		l.memtablesMu.Unlock()
 	}
+}
+
+// TODO: context
+func (l *LSM) runFlusherThread() {
+	go func() {
+		timer := time.NewTicker(50 * time.Millisecond)
+		for {
+			select {
+			case <-timer.C:
+				l.TryFlushOldestMemtable()
+			}
+		}
+
+	}()
 }

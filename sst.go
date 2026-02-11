@@ -82,7 +82,7 @@ func (s *SSTBuilder) FinishCurrentBlock() {
 	|_____________________|_______________________|_____________________|
 */
 
-func (s *SSTBuilder) Build(path, id string) *SST {
+func (s *SSTBuilder) Build(path string) *SST {
 	file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0644)
 	if err != nil {
 		panic("could not open sst file: " + err.Error())
