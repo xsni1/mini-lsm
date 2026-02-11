@@ -1,21 +1,29 @@
 package main
 
 import (
+	"context"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
 )
 
 // sprawdzic to
 // https://github.com/jimmy-bro/mini-lsm/blob/master/pkg/utils/mempool.go#L16
-
 func main() {
+	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer cancel()
+
 	loglevel := slog.LevelInfo
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: loglevel}))
 
-	lsm := NewLSM()
+	lsm := NewLSM(ctx)
 
-	http.HandleFunc("/put", func(w http.ResponseWriter, r *http.Request) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/put", func(w http.ResponseWriter, r *http.Request) {
 		logger.Info("handling /put request")
 
 		query := r.URL.Query()
@@ -30,7 +38,7 @@ func main() {
 		lsm.Put(key, val)
 	})
 
-	http.HandleFunc("/get", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/get", func(w http.ResponseWriter, r *http.Request) {
 		logger.Info("handling /get request")
 
 		query := r.URL.Query()
@@ -50,8 +58,24 @@ func main() {
 		w.Write([]byte(val))
 	})
 
-	logger.Info("mini-lsm running on :8080...")
-	if err := http.ListenAndServe(":8080", nil); err != nil {
-		logger.Error("setting server", "err", err)
+	server := &http.Server{
+		Addr:    ":8080",
+		Handler: mux,
+	}
+
+	go func() {
+		logger.Info("mini-lsm running on :8080...")
+		if err := server.ListenAndServe(); err != nil {
+			logger.Error("setting server", "err", err)
+		}
+	}()
+
+	<-ctx.Done()
+
+	ctx, cancel = context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	if err := server.Shutdown(ctx); err != nil {
+		fmt.Println("shutdown server err: ", err)
 	}
 }

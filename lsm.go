@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"sync"
 	"sync/atomic"
@@ -19,7 +20,7 @@ type LSM struct {
 	stateMu            sync.Mutex
 }
 
-func NewLSM() *LSM {
+func NewLSM(ctx context.Context) *LSM {
 	lsm := &LSM{
 		memtableId:         atomic.Int64{},
 		memtablesPath:      "%d.sst",
@@ -32,7 +33,7 @@ func NewLSM() *LSM {
 		stateMu:            sync.Mutex{},
 	}
 
-	lsm.runFlusherThread()
+	lsm.runFlusherThread(ctx)
 
 	return lsm
 }
@@ -98,14 +99,15 @@ func (l *LSM) TryFlushOldestMemtable() {
 	}
 }
 
-// TODO: context
-func (l *LSM) runFlusherThread() {
+func (l *LSM) runFlusherThread(ctx context.Context) {
 	go func() {
 		timer := time.NewTicker(50 * time.Millisecond)
 		for {
 			select {
 			case <-timer.C:
 				l.TryFlushOldestMemtable()
+			case <-ctx.Done():
+				timer.Stop()
 			}
 		}
 
