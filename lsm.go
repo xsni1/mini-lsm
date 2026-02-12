@@ -24,7 +24,7 @@ func NewLSM(ctx context.Context) *LSM {
 	lsm := &LSM{
 		memtableId:         atomic.Int64{},
 		memtablesPath:      "%d.sst",
-		memtableSizeLimit:  20,
+		memtableSizeLimit:  2000,
 		memtableMaxAmount:  2,
 		memtable:           NewMemtable(),
 		immutableMemtables: make([]*Memtable, 0),
@@ -39,21 +39,22 @@ func NewLSM(ctx context.Context) *LSM {
 }
 
 func (l *LSM) Put(key, value string) {
-	fmt.Println("mm id: ", l.memtableId.Load(), "mm size: ", l.memtable.ApproxSize)
-
 	l.memtablesMu.RLock()
+
 	l.memtable.Put(key, value)
+	size := l.memtable.ApproxSize.Load()
+
 	l.memtablesMu.RUnlock()
 
-	if l.memtable.ApproxSize >= l.memtableSizeLimit {
+	if size >= uint32(l.memtableSizeLimit) {
 		// Multiple threads could potentially see memtable as above its size limit
 		// at the same time, which could lead to creating multiple memtables.
 		// Hence we lock here and check the condition again below.
 		l.stateMu.Lock()
 
-		if l.memtable.ApproxSize >= l.memtableSizeLimit {
-			fmt.Println("freezing memtable")
-
+		// It is okay to access live memtable - l.memtable here, as we are the only reader/writer
+		// since stateMu is taken
+		if l.memtable.ApproxSize.Load() >= uint32(l.memtableSizeLimit) {
 			// Write lock to prevent any reads to get some in-flight state of our immutable memtables / memtable
 			l.memtablesMu.Lock()
 			l.immutableMemtables = append(l.immutableMemtables, l.memtable)
@@ -80,13 +81,20 @@ func (l *LSM) Get(key string) (string, bool) {
 }
 
 func (l *LSM) TryFlushOldestMemtable() {
-	if l.memtableMaxAmount < len(l.immutableMemtables) {
+	// TODO: idk if thats correct
+	l.memtablesMu.RLock()
+	length := len(l.immutableMemtables)
+	l.memtablesMu.RUnlock()
+
+	if l.memtableMaxAmount < length {
 		fmt.Println("flushing memtable")
 		// TODO: in the future there should probably be stateMu taken
-
 		// memtable rlock?
 
+		l.memtablesMu.RLock()
 		oldestMemtable := l.immutableMemtables[0]
+		l.memtablesMu.RUnlock()
+
 		sst := oldestMemtable.Flush(l.memtablesPath, l.memtableId.Load())
 		l.memtableId.Add(1)
 

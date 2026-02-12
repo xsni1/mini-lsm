@@ -3,28 +3,40 @@ package main
 import (
 	"fmt"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"github.com/huandu/skiplist"
 )
 
 type Memtable struct {
-	ApproxSize int
+	ApproxSize atomic.Uint32
 
 	skiplist *skiplist.SkipList
+	// TODO: THIS SKIPLIST IS NOT LOCK-FREE!!!! TF?
+	skiplistMu sync.RWMutex
 }
 
 func NewMemtable() *Memtable {
 	return &Memtable{
-		skiplist: skiplist.New(skiplist.String),
+		skiplist:   skiplist.New(skiplist.String),
+		skiplistMu: sync.RWMutex{},
 	}
 }
 
 func (m *Memtable) Put(key, value string) {
-	m.ApproxSize += len(key) + len(value)
+	m.ApproxSize.Add(uint32(len(key) + len(value)))
+
+	m.skiplistMu.Lock()
+	defer m.skiplistMu.Unlock()
+
 	m.skiplist.Set(key, value)
 }
 
 func (m *Memtable) Get(key string) (string, bool) {
+	m.skiplistMu.RLock()
+	defer m.skiplistMu.RUnlock()
+
 	val, found := m.skiplist.GetValue(key)
 
 	if !found {
@@ -35,6 +47,9 @@ func (m *Memtable) Get(key string) (string, bool) {
 }
 
 func (m *Memtable) Scan(lower, upper string) *MemtableIterator {
+	m.skiplistMu.RLock()
+	defer m.skiplistMu.RUnlock()
+
 	lo := m.skiplist.Find(lower)
 
 	// TODO: what happens when something is inserted inbetween?
@@ -46,6 +61,9 @@ func (m *Memtable) Scan(lower, upper string) *MemtableIterator {
 }
 
 func (m *Memtable) Flush(path string, sstId int64) *SST {
+	m.skiplistMu.RLock()
+	defer m.skiplistMu.RUnlock()
+
 	builder := NewSSTBuilder()
 	cur := m.skiplist.Front()
 

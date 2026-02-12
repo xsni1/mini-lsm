@@ -24,8 +24,6 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/put", func(w http.ResponseWriter, r *http.Request) {
-		logger.Info("handling /put request")
-
 		query := r.URL.Query()
 		key := query.Get("key")
 		val := query.Get("value")
