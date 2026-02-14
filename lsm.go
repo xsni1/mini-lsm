@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -88,9 +89,11 @@ func (l *LSM) Get(key string) (string, bool) {
 
 	for i := len(l.l0sstables) - 1; i > -1; i-- {
 		iter := SSTIterator{}
-		iter.CreateAndSeekToKey(l.l0sstables[0], key)
+		iter.CreateAndSeekToKey(l.l0sstables[i], key)
 		if iter.IsValid() {
-			return iter.Value(), true
+			if strings.Compare(iter.Key(), key) == 0 {
+				return iter.Value(), true
+			}
 		}
 	}
 

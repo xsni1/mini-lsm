@@ -157,6 +157,18 @@ func TestLSM_Scan(t *testing.T) {
 		lsm.Put("7d", strings.Repeat("qweqwewqe", 3))
 		lsm.Put("a", strings.Repeat("qweqwewqe", 3))
 
+		lsm.Put("a234", strings.Repeat("qweqwewqe", 7))
+		lsm.Put("9458ujh", strings.Repeat("qweqwewqe", 7))
+		lsm.Put("34895", strings.Repeat("qweqwewqe", 7))
+		lsm.Put("23049", strings.Repeat("qweqwewqe", 7))
+		lsm.Put("45ji", strings.Repeat("qweqwewqe", 7))
+		lsm.Put("34u5u", strings.Repeat("qweqwewqe", 7))
+
+		lsm.TryFlushOldestMemtable()
+		lsm.TryFlushOldestMemtable()
+		lsm.TryFlushOldestMemtable()
+		lsm.TryFlushOldestMemtable()
+		lsm.TryFlushOldestMemtable()
 		lsm.TryFlushOldestMemtable()
 
 		found, _ := lsm.Get("ab")
@@ -164,5 +176,11 @@ func TestLSM_Scan(t *testing.T) {
 
 		found, _ = lsm.Get("a")
 		assert.Equal(t, strings.Repeat("qweqwewqe", 3), found)
+
+		_, ok := lsm.Get("z")
+		assert.False(t, ok)
+
+		_, ok = lsm.Get("z892347")
+		assert.False(t, ok)
 	})
 }
