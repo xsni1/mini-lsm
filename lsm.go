@@ -72,13 +72,25 @@ func (l *LSM) Put(key, value string) {
 }
 
 func (l *LSM) Get(key string) (string, bool) {
+	// RLOCK -> klon -> UNRLOCK?
+	l.memtablesMu.RLock()
+	defer l.memtablesMu.RUnlock()
+
 	if val, found := l.memtable.Get(key); found {
 		return val, true
 	}
 
-	for _, memtable := range l.immutableMemtables {
-		if val, found := memtable.Get(key); found {
+	for i := len(l.immutableMemtables) - 1; i > -1; i-- {
+		if val, found := l.immutableMemtables[i].Get(key); found {
 			return val, true
+		}
+	}
+
+	for i := len(l.l0sstables) - 1; i > -1; i-- {
+		iter := SSTIterator{}
+		iter.CreateAndSeekToKey(l.l0sstables[0], key)
+		if iter.IsValid() {
+			return iter.Value(), true
 		}
 	}
 
@@ -87,6 +99,8 @@ func (l *LSM) Get(key string) (string, bool) {
 
 func (l *LSM) Scan(lo, hi string) Iterator {
 	// RLOCK -> klon -> UNRLOCK?
+	l.memtablesMu.RLock()
+	defer l.memtablesMu.RUnlock()
 
 	// Newer keys are of higher priority, hence iterate starting from the end
 	sstIters := []Iterator{}
