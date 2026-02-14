@@ -235,5 +235,51 @@ func TestSST(t *testing.T) {
 			sstIter.Next()
 			i++
 		}
+
+		// searched key is smaller than everything
+		expected = [][]string{
+			{"abc", "val-3"},
+			{"key", "val"},
+			{"key-2", "val-2"},
+			{"key-of-long-val", strings.Repeat("b", 1000)},
+			{"key-of-long-val-2", strings.Repeat("b", 1000)},
+			{"key-of-long-val-3", strings.Repeat("b", 1000)},
+			{"key-of-long-val-4", strings.Repeat("b", 1000)},
+		}
+		i = 0
+		sstIter.CreateAndSeekToKey(sst, "0")
+		assert.True(t, sstIter.IsValid())
+		for sstIter.IsValid() {
+			assert.Equal(t, expected[i][0], sstIter.Key())
+			assert.Equal(t, expected[i][1], sstIter.Value())
+			sstIter.Next()
+			i++
+		}
+
+		// first is the answer
+		expected = [][]string{
+			{"abc", "val-3"},
+			{"key", "val"},
+			{"key-2", "val-2"},
+			{"key-of-long-val", strings.Repeat("b", 1000)},
+			{"key-of-long-val-2", strings.Repeat("b", 1000)},
+			{"key-of-long-val-3", strings.Repeat("b", 1000)},
+			{"key-of-long-val-4", strings.Repeat("b", 1000)},
+		}
+		i = 0
+		sstIter.CreateAndSeekToKey(sst, "abc")
+		assert.True(t, sstIter.IsValid())
+		for sstIter.IsValid() {
+			assert.Equal(t, expected[i][0], sstIter.Key())
+			assert.Equal(t, expected[i][1], sstIter.Value())
+			sstIter.Next()
+			i++
+		}
+
+		// last is the answer
+		sstIter.CreateAndSeekToKey(sst, "key-of-long-val-4")
+		assert.True(t, sstIter.IsValid())
+		assert.Equal(t, "key-of-long-val-4", sstIter.Key())
+		assert.Equal(t, strings.Repeat("b", 1000), sstIter.Value())
 	})
 }

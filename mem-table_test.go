@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"os"
 	"testing"
 
@@ -69,7 +68,7 @@ func TestMemtable(t *testing.T) {
 		iter.CreateAndSeekToFirst(sst)
 
 		for iter.IsValid() {
-			fmt.Println(iter.Key(), iter.Value())
+			// todo
 			iter.Next()
 		}
 	})

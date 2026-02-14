@@ -9,6 +9,8 @@ import (
 )
 
 type LSM struct {
+	stateMu sync.Mutex
+
 	memtableId         atomic.Int64
 	memtablesPath      string
 	memtableSizeLimit  int
@@ -16,15 +18,18 @@ type LSM struct {
 	memtable           *Memtable
 	immutableMemtables []*Memtable
 	memtablesMu        sync.RWMutex
-	l0sstables         []*SST
-	stateMu            sync.Mutex
+
+	// Slice to save the order of the SSTs
+	// TODO: it should contain only IDs
+	l0sstables []*SST
+	sstables   map[string]*SST
 }
 
-func NewLSM(ctx context.Context) *LSM {
+func NewLSM(ctx context.Context, memtableSizeLimit int) *LSM {
 	lsm := &LSM{
 		memtableId:         atomic.Int64{},
 		memtablesPath:      "%d.sst",
-		memtableSizeLimit:  2000,
+		memtableSizeLimit:  memtableSizeLimit,
 		memtableMaxAmount:  2,
 		memtable:           NewMemtable(),
 		immutableMemtables: make([]*Memtable, 0),
@@ -80,13 +85,59 @@ func (l *LSM) Get(key string) (string, bool) {
 	return "", false
 }
 
+func (l *LSM) Scan(lo, hi string) *TwoMergeIterator {
+	// RLOCK -> klon -> UNRLOCK?
+
+	// fmt.Println(l.l0sstables)
+	// fmt.Println("l0sstables: ")
+	// s := l.l0sstables
+	// for _, v := range s {
+	// 	fmt.Println(v.meta)
+	// 	it := SSTIterator{}
+	// 	it.CreateAndSeekToFirst(v)
+	// 	for it.IsValid() {
+	// 		fmt.Println(it.Key(), it.Value())
+	// 		it.Next()
+	// 	}
+	// }
+	// fmt.Println("@@@@")
+
+	// fmt.Println("imms: ")
+	// for _, v := range l.immutableMemtables {
+	// 	fmt.Println(v)
+	// 	it := v.Scan("0", "x")
+	// 	for it.IsValid() {
+	// 		fmt.Println(it.Key(), it.Value())
+	// 		it.Next()
+	// 	}
+	// }
+	// fmt.Println("@@@@")
+
+	// Newer keys are of higher priority, hence iterate starting from the end
+	// for _, sst := range l.l0sstables
+	sstIters := []Iterator{}
+	for i := len(l.l0sstables)-1; i > -1; i-- {
+		sstIter := &SSTIterator{}
+		sstIter.CreateAndSeekToKey(l.l0sstables[i], lo)
+		sstIters = append(sstIters, sstIter)
+	}
+
+	curMemtable := l.memtable.Scan(lo, hi)
+	memtableIters := []Iterator{curMemtable}
+	for i := len(l.immutableMemtables)-1; i > -1; i-- {
+		memtableIters = append(memtableIters, l.immutableMemtables[i].Scan(lo, hi))
+	}
+
+	return NewTwoMergeIterator(NewMergeIterator(memtableIters...), NewMergeIterator(sstIters...))
+}
+
 func (l *LSM) TryFlushOldestMemtable() {
 	// TODO: idk if thats correct
 	l.memtablesMu.RLock()
 	length := len(l.immutableMemtables)
 	l.memtablesMu.RUnlock()
 
-	if l.memtableMaxAmount < length {
+	if l.memtableMaxAmount <= length {
 		fmt.Println("flushing memtable")
 		// TODO: in the future there should probably be stateMu taken
 		// memtable rlock?

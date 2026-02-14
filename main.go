@@ -20,7 +20,7 @@ func main() {
 	loglevel := slog.LevelInfo
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: loglevel}))
 
-	lsm := NewLSM(ctx)
+	lsm := NewLSM(ctx, 2000)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/put", func(w http.ResponseWriter, r *http.Request) {
