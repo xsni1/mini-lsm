@@ -77,3 +77,24 @@ func main() {
 		fmt.Println("shutdown server err: ", err)
 	}
 }
+
+
+// 1. strategia kompakcji jest przekazana jako argument programu
+// 2. na podstawie tego wstrzykujemy odpowiednia strategie do lsm
+// 3. dziala thread ktory co 50ms uruchamia probe kompakcji
+
+// przed tym, musimy zrobic taska - ktory bedzie zawierac odpowiednie table
+// w przypadku full compacta l0 i l1 (levels[0])
+
+// w przypadku simple leveled, poziomy ktore trzeba zkompaktowac
+
+// 4. w trakcie kompakcji nalezy wywolac metode na strategi ktora zwroci sstablesy ktore nalezy zmergowac
+// potem apply leci znowu na specyficznej implementacji
+
+
+
+
+
+// 5. potem z tych tablesow robimy iterator - nie do konca wiem jak
+// 6. i przekazujemy do wspolnej metody ktora robiy z tego sst - w pamieci
+// 7. aktualizacja stanu lsma

@@ -21,6 +21,7 @@ type SSTBuilder struct {
 }
 
 type SST struct {
+	id         int64
 	file       *os.File
 	metaOffset uint16
 	meta       []BlockMeta
@@ -81,7 +82,7 @@ func (s *SSTBuilder) FinishCurrentBlock() {
 	|_____________________|_______________________|_____________________|
 */
 
-func (s *SSTBuilder) Build(path string) *SST {
+func (s *SSTBuilder) Build(path string, id int64) *SST {
 	file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0644)
 	if err != nil {
 		panic("could not open sst file: " + err.Error())
@@ -94,6 +95,7 @@ func (s *SSTBuilder) Build(path string) *SST {
 	file.Write(buf)
 
 	return &SST{
+		id:         id,
 		file:       file,
 		metaOffset: uint16(len(s.data)),
 		meta:       s.meta,
@@ -233,7 +235,7 @@ func (si *SSTIterator) CreateAndSeekToKey(sst *SST, key string) {
 			hi = mid
 		}
 	}
-	blkIdx := max(lo - 1, 0)
+	blkIdx := max(lo-1, 0)
 
 	block := NewBlock()
 	block.Decode(sst.ReadBlockAtIdx(blkIdx))

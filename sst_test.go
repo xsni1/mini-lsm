@@ -85,7 +85,7 @@ func TestSST(t *testing.T) {
 		assert.Equal(t, "key-of-long-val-3", sst.lastKey)
 
 		sst.FinishCurrentBlock()
-		sst.Build("1.sst")
+		sst.Build("1.sst", int64(1))
 
 		openedSst := OpenSST("1.sst")
 		defer os.Remove("1.sst")
@@ -137,7 +137,7 @@ func TestSST(t *testing.T) {
 		sstBuilder.FinishCurrentBlock()
 		assert.Equal(t, 2, len(sstBuilder.meta))
 
-		sst := sstBuilder.Build("2.sst")
+		sst := sstBuilder.Build("2.sst", int64(2))
 		defer os.Remove("2.sst")
 
 		sstIter := &SSTIterator{}
@@ -213,7 +213,7 @@ func TestSST(t *testing.T) {
 		sstBuilder.FinishCurrentBlock()
 		assert.Equal(t, 2, len(sstBuilder.meta))
 
-		sst := sstBuilder.Build("2.sst")
+		sst := sstBuilder.Build("2.sst", int64(2))
 		defer os.Remove("2.sst")
 
 		sstIter := &SSTIterator{}

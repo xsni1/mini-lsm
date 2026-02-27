@@ -22,8 +22,9 @@ type LSM struct {
 
 	// Slice to save the order of the SSTs
 	// TODO: it should contain only IDs
-	l0sstables []*SST
-	sstables   map[string]*SST
+	l0sstables []int64
+	levels     [][]int64
+	sstables   map[int64]*SST
 }
 
 func NewLSM(ctx context.Context, memtableSizeLimit int) *LSM {
@@ -35,8 +36,9 @@ func NewLSM(ctx context.Context, memtableSizeLimit int) *LSM {
 		memtable:           NewMemtable(),
 		immutableMemtables: make([]*Memtable, 0),
 		memtablesMu:        sync.RWMutex{},
-		l0sstables:         make([]*SST, 0),
+		l0sstables:         make([]int64, 0),
 		stateMu:            sync.Mutex{},
+		sstables:           make(map[int64]*SST),
 	}
 
 	lsm.runFlusherThread(ctx)
@@ -89,7 +91,7 @@ func (l *LSM) Get(key string) (string, bool) {
 
 	for i := len(l.l0sstables) - 1; i > -1; i-- {
 		iter := SSTIterator{}
-		iter.CreateAndSeekToKey(l.l0sstables[i], key)
+		iter.CreateAndSeekToKey(l.sstables[l.l0sstables[i]], key)
 		if iter.IsValid() {
 			if strings.Compare(iter.Key(), key) == 0 {
 				return iter.Value(), true
@@ -109,7 +111,7 @@ func (l *LSM) Scan(lo, hi string) Iterator {
 	sstIters := []Iterator{}
 	for i := len(l.l0sstables) - 1; i > -1; i-- {
 		sstIter := &SSTIterator{}
-		sstIter.CreateAndSeekToKey(l.l0sstables[i], lo)
+		sstIter.CreateAndSeekToKey(l.sstables[l.l0sstables[i]], lo)
 		sstIters = append(sstIters, sstIter)
 	}
 
@@ -143,7 +145,8 @@ func (l *LSM) TryFlushOldestMemtable() {
 		l.memtablesMu.Lock()
 
 		l.immutableMemtables = l.immutableMemtables[1:]
-		l.l0sstables = append(l.l0sstables, sst)
+		l.l0sstables = append(l.l0sstables, sst.id)
+		l.sstables[sst.id] = sst
 
 		l.memtablesMu.Unlock()
 	}

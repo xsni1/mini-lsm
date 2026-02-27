@@ -74,7 +74,7 @@ func (m *Memtable) Flush(path string, sstId int64) *SST {
 
 	builder.FinishCurrentBlock()
 
-	return builder.Build(fmt.Sprintf(path, sstId))
+	return builder.Build(fmt.Sprintf(path, sstId), sstId)
 }
 
 type MemtableIterator struct {
