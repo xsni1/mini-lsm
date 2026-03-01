@@ -98,3 +98,11 @@ func main() {
 // 5. potem z tych tablesow robimy iterator - nie do konca wiem jak
 // 6. i przekazujemy do wspolnej metody ktora robiy z tego sst - w pamieci
 // 7. aktualizacja stanu lsma
+
+
+// task, ktory zwraca sstables itp -> compact z tym taskiem, ktory zwraca iterator
+
+
+// preare na strategi, zwrwaca task - zwraca co kompaktujemy
+// generyczna metoda mergujaca, moze byc wywolana w strategii, powinna przyjmowac iterator
+// apply na strategi?

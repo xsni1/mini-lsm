@@ -25,6 +25,8 @@ type LSM struct {
 	l0sstables []int64
 	levels     [][]int64
 	sstables   map[int64]*SST
+
+	compactionStrategy CompactStrategy
 }
 
 func NewLSM(ctx context.Context, memtableSizeLimit int) *LSM {
@@ -39,6 +41,8 @@ func NewLSM(ctx context.Context, memtableSizeLimit int) *LSM {
 		l0sstables:         make([]int64, 0),
 		stateMu:            sync.Mutex{},
 		sstables:           make(map[int64]*SST),
+
+		compactionStrategy: &FullCompact{},
 	}
 
 	lsm.runFlusherThread(ctx)
@@ -152,6 +156,39 @@ func (l *LSM) TryFlushOldestMemtable() {
 	}
 }
 
+func (l *LSM) TryCompact() {
+	task := l.compactionStrategy.Prepare(l.l0sstables, l.levels)
+
+	// locks
+	// TODO: new iterator for l1 (and beyond) sstables, as they are already sorted and not overlapping
+	// NewMergeIterator()
+	var iter Iterator
+
+	switch task := task.(type) {
+	case FullCompactTask:
+		l0Iters := []Iterator{}
+		for _, v := range task.l0 {
+			iter := &SSTIterator{}
+			iter.CreateAndSeekToFirst(l.sstables[v])
+			l0Iters = append(l0Iters, iter)
+		}
+
+		l1Iters := []Iterator{}
+		for _, v := range task.l1 {
+			iter := &SSTIterator{}
+			iter.CreateAndSeekToFirst(l.sstables[v])
+			l0Iters = append(l1Iters, iter)
+		}
+
+		iter = NewTwoMergeIterator(
+			NewMergeIterator(l0Iters...),
+			NewMergeIterator(l1Iters...),
+		)
+	}
+
+	fmt.Println(iter)
+}
+
 func (l *LSM) runFlusherThread(ctx context.Context) {
 	go func() {
 		timer := time.NewTicker(50 * time.Millisecond)
@@ -164,5 +201,19 @@ func (l *LSM) runFlusherThread(ctx context.Context) {
 			}
 		}
 
+	}()
+}
+
+func (l *LSM) runCompactThread(ctx context.Context) {
+	go func() {
+		timer := time.NewTicker(50 * time.Millisecond)
+		for {
+			select {
+			case <-timer.C:
+				l.TryCompact()
+			case <-ctx.Done():
+				timer.Stop()
+			}
+		}
 	}()
 }
