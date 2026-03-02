@@ -102,6 +102,10 @@ func (s *SSTBuilder) Build(path string, id int64) *SST {
 	}
 }
 
+func (s *SSTBuilder) Size() int {
+	return len(s.data)
+}
+
 func (s *SSTBuilder) EncodeMeta() []byte {
 	buf := []byte{}
 
