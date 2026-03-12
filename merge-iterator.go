@@ -107,6 +107,10 @@ func (mi *MergeIterator) Next() {
 		if iter.Iterator.IsValid() {
 			heap.Push(&mi.iteratorsHeap, iter)
 		}
+		if len(mi.iteratorsHeap) == 0 {
+			mi.cur = nil
+			return
+		}
 		iter = heap.Pop(&mi.iteratorsHeap).(*HeapItem)
 	}
 

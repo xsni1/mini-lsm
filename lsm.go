@@ -127,12 +127,20 @@ func (l *LSM) Scan(lo, hi string) Iterator {
 	l.memtablesMu.RLock()
 	defer l.memtablesMu.RUnlock()
 
-	// Newer keys are of higher priority, hence iterate starting from the end
+	// Newer keys are of higher priority, hence iterate starting from the end.
+	// Priority order: L0 (newest) -> L1 -> L2 -> ...
 	sstIters := []Iterator{}
 	for i := len(l.l0sstables) - 1; i > -1; i-- {
 		sstIter := &SSTIterator{}
 		sstIter.CreateAndSeekToKey(l.sstables[l.l0sstables[i]], lo)
 		sstIters = append(sstIters, sstIter)
+	}
+	for _, level := range l.levels {
+		for i := len(level) - 1; i > -1; i-- {
+			sstIter := &SSTIterator{}
+			sstIter.CreateAndSeekToKey(l.sstables[level[i]], lo)
+			sstIters = append(sstIters, sstIter)
+		}
 	}
 
 	curMemtable := l.memtable.Scan(lo, hi)
@@ -159,8 +167,8 @@ func (l *LSM) TryFlushOldestMemtable() {
 		oldestMemtable := l.immutableMemtables[0]
 		l.memtablesMu.RUnlock()
 
-		sst := oldestMemtable.Flush(l.memtablesPath, l.memtableId.Load())
-		l.memtableId.Add(1)
+		sstId := l.memtableId.Add(1)
+		sst := oldestMemtable.Flush(l.memtablesPath, sstId)
 
 		l.memtablesMu.Lock()
 
@@ -176,14 +184,6 @@ func (l *LSM) TryCompact() {
 	l.memtablesMu.Lock()
 	defer l.memtablesMu.Unlock()
 
-	fmt.Println("@@@@@@@@@@@@@@@@@@@@@@@")
-	// fmt.Println("imm memtables: ", len(l.immutableMemtables))
-	// fmt.Println("sstables: ", len(l.sstables))
-	// fmt.Println("l0: ", len(l.l0sstables))
-	// for i, v := range l.levels {
-	// 	fmt.Println(fmt.Sprintf("level [%d]:", i), len(v))
-	// }
-
 	task := l.compactionStrategy.Prepare(l.l0sstables, l.levels)
 
 	// locks
@@ -192,10 +192,6 @@ func (l *LSM) TryCompact() {
 
 	switch task := task.(type) {
 	case FullCompactTask:
-		fmt.Println("task l0 len: ", len(task.l0))
-		fmt.Println("task l1 len: ", len(task.l1))
-
-		// should be done in more general way
 		if len(task.l0) == 0 {
 			fmt.Println("nothing to compact")
 			return
@@ -208,29 +204,12 @@ func (l *LSM) TryCompact() {
 			l0Iters = append(l0Iters, iterInn)
 		}
 
-		// fmt.Println("1.")
-		// a := NewMergeIterator(l0Iters...)
-		// for a.IsValid() {
-		// 	fmt.Println(a.Key(), " : ", a.Value())
-		// 	a.Next()
-		// }
-
 		l1Iters := []Iterator{}
 		for i := len(task.l1) - 1; i >= 0; i-- {
 			iterInn := &SSTIterator{}
 			iterInn.CreateAndSeekToFirst(l.sstables[task.l1[i]])
 			l1Iters = append(l1Iters, iterInn)
 		}
-
-		// fmt.Println("2.")
-		// a = NewMergeIterator(l1Iters...)
-		// for a.IsValid() {
-		// 	fmt.Println(a.Key(), " : ", a.Value())
-		// 	a.Next()
-		// }
-
-		fmt.Println("l0 iters: ", len(l0Iters))
-		fmt.Println("l1 iters: ", len(l1Iters))
 
 		iter = NewTwoMergeIterator(
 			NewMergeIterator(l0Iters...),
@@ -246,8 +225,6 @@ func (l *LSM) TryCompact() {
 	builder := NewSSTBuilder()
 
 	for iter.IsValid() {
-		fmt.Println("%s : %s", iter.Key(), iter.Value())
-
 		builder.Add(iter.Key(), iter.Value())
 		if builder.Size() > l.memtableSizeLimit {
 			sstId := l.memtableId.Add(1)
@@ -259,23 +236,12 @@ func (l *LSM) TryCompact() {
 		iter.Next()
 	}
 
-	fmt.Println("@@@@@")
-	fmt.Println("new ssts: ", len(newSsts))
-
-	// TODO: is it needed?
 	if !builder.curBlock.Empty() {
 		builder.FinishCurrentBlock()
 		sstId := l.memtableId.Add(1)
 		sst := builder.Build(fmt.Sprintf(l.memtablesPath, sstId), sstId)
 		newSsts = append(newSsts, sst)
 	}
-
-	fmt.Println("new ssts: ", len(newSsts))
-	fmt.Println("@@@@@")
-
-	// for _, v := range newSsts {
-	// 	fmt.Println("nowy: ", v.file.Name())
-	// }
 
 	// =======
 	// after having ssts we have to apply them
