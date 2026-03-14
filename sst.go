@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/binary"
+	"fmt"
 	"os"
 	"strings"
 )
@@ -91,6 +92,7 @@ func (s *SSTBuilder) Build(path string, id int64) *SST {
 	buf := s.data
 	buf = append(buf, s.EncodeMeta()...)
 	buf = binary.BigEndian.AppendUint16(buf, uint16(len(s.data)))
+	fmt.Println("len data: ", len(s.data))
 
 	file.Write(buf)
 
@@ -190,12 +192,17 @@ func (s *SST) ReadBlockAtIdx(idx int) []byte {
 		panic("read outside block")
 	}
 
+	fmt.Println("meta: ", len(s.meta))
 	var endOffset int
 	if idx+1 < len(s.meta) {
 		endOffset = s.meta[idx+1].offset
 	} else {
 		endOffset = int(s.metaOffset)
 	}
+
+	fmt.Println(endOffset, s.meta[idx].offset)
+
+	fmt.Println(endOffset-s.meta[idx].offset)
 
 	buf := make([]byte, endOffset-s.meta[idx].offset)
 	_, err := s.file.ReadAt(buf, int64(s.meta[idx].offset))
@@ -262,6 +269,7 @@ func (si *SSTIterator) Next() {
 		}
 
 		block := NewBlock()
+		fmt.Println("idx: ", si.curIdx)
 		block.Decode(si.sst.ReadBlockAtIdx(si.curIdx))
 
 		blockIter := &BlockIterator{}

@@ -10,7 +10,7 @@ import (
 
 func TestLSM_Scan(t *testing.T) {
 	t.Run("2 blocks merge iterator", func(t *testing.T) {
-		lsm := NewLSM(context.Background(), 50)
+		lsm := NewLSM(context.Background(), 50, 4)
 		lsm.Put("2", strings.Repeat("abcdefgh", 4))
 		lsm.Put("1", strings.Repeat("a", 4))
 
@@ -56,7 +56,7 @@ func TestLSM_Scan(t *testing.T) {
 	})
 
 	t.Run("more blocks", func(t *testing.T) {
-		lsm := NewLSM(context.Background(), 50)
+		lsm := NewLSM(context.Background(), 50, 4)
 		lsm.Put("2", strings.Repeat("abcdefgh", 4))
 		lsm.Put("1", strings.Repeat("a", 4))
 
@@ -126,7 +126,7 @@ func TestLSM_Scan(t *testing.T) {
 	})
 
 	t.Run("get operation", func(t *testing.T) {
-		lsm := NewLSM(context.Background(), 50)
+		lsm := NewLSM(context.Background(), 50, 4)
 		lsm.Put("2", strings.Repeat("abcdefgh", 4))
 		lsm.Put("1", strings.Repeat("a", 4))
 

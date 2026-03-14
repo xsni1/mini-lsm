@@ -30,7 +30,7 @@ type LSM struct {
 	compactionStrategy CompactStrategy
 }
 
-func NewLSM(ctx context.Context, memtableSizeLimit int) *LSM {
+func NewLSM(ctx context.Context, memtableSizeLimit int, maxLevels int) *LSM {
 	lsm := &LSM{
 		memtableId:         atomic.Int64{},
 		memtablesPath:      "%d.sst",
@@ -43,7 +43,14 @@ func NewLSM(ctx context.Context, memtableSizeLimit int) *LSM {
 		stateMu:            sync.Mutex{},
 		sstables:           make(map[int64]*SST),
 
-		compactionStrategy: &FullCompact{},
+		levels: make([][]int64, maxLevels),
+
+		compactionStrategy: &SimpleLeveledCompact{
+			level0Trigger:    4,
+			sizeRatioTrigger: 200,
+			maxLevels:        maxLevels,
+		},
+		// compactionStrategy: &FullCompact{},
 	}
 
 	lsm.runFlusherThread(ctx)
@@ -111,6 +118,7 @@ func (l *LSM) Get(key string) (string, bool) {
 			iter := SSTIterator{}
 			iter.CreateAndSeekToKey(l.sstables[v[i]], key)
 			if iter.IsValid() {
+				fmt.Println("key: ", iter.Key(), "i: ", i)
 				if strings.Compare(iter.Key(), key) == 0 {
 					return iter.Value(), true
 				}
@@ -181,6 +189,13 @@ func (l *LSM) TryFlushOldestMemtable() {
 }
 
 func (l *LSM) TryCompact() {
+	fmt.Println("===================")
+	fmt.Println("BEFORE")
+	fmt.Println("LEVEL 0: ", l.l0sstables)
+	for i, v := range l.levels {
+		fmt.Println("LEVEL ", i+1, ": ", v)
+	}
+	fmt.Println("===================")
 	l.memtablesMu.Lock()
 	defer l.memtablesMu.Unlock()
 
@@ -191,6 +206,39 @@ func (l *LSM) TryCompact() {
 	var iter Iterator
 
 	switch task := task.(type) {
+	case SimpleLeveledCompactTask:
+		// ulgy check but whatever
+		if task.destLevel == 0 && len(task.lowerSsts) == 0 && len(task.upperSsts) == 0 {
+			fmt.Println("nothing to compact")
+			return
+		}
+
+		lowerSstsIter := []Iterator{}
+		for i := len(task.lowerSsts) - 1; i >= 0; i-- {
+			iterInn := &SSTIterator{}
+			iterInn.CreateAndSeekToFirst(l.sstables[task.lowerSsts[i]])
+			lowerSstsIter = append(lowerSstsIter, iterInn)
+		}
+
+		upperSstsIter := []Iterator{}
+		for i := len(task.upperSsts) - 1; i >= 0; i-- {
+			iterInn := &SSTIterator{}
+			iterInn.CreateAndSeekToFirst(l.sstables[task.upperSsts[i]])
+			upperSstsIter = append(upperSstsIter, iterInn)
+		}
+
+		if task.l0triggered {
+			iter = NewTwoMergeIterator(
+				NewMergeIterator(upperSstsIter...),
+				NewMergeIterator(lowerSstsIter...),
+			)
+		} else {
+			iter = NewTwoMergeIterator(
+				NewMergeIterator(lowerSstsIter...),
+				NewMergeIterator(upperSstsIter...),
+			)
+		}
+
 	case FullCompactTask:
 		if len(task.l0) == 0 {
 			fmt.Println("nothing to compact")
@@ -228,6 +276,7 @@ func (l *LSM) TryCompact() {
 		builder.Add(iter.Key(), iter.Value())
 		if builder.Size() > l.memtableSizeLimit {
 			sstId := l.memtableId.Add(1)
+			builder.FinishCurrentBlock()
 			sst := builder.Build(fmt.Sprintf(l.memtablesPath, sstId), sstId)
 			newSsts = append(newSsts, sst)
 			builder = NewSSTBuilder()
@@ -250,32 +299,67 @@ func (l *LSM) TryCompact() {
 	l.stateMu.Lock()
 	defer l.stateMu.Unlock()
 
-	for _, v := range l.sstables {
-		// unlink syscall is called underneath, linux does not remove the file until
-		// no handles are being held to it.
-		// fmt.Println("sst: " + v.file.Name())
-		if err := os.Remove(v.file.Name()); err != nil {
-			panic("failed to remove old sst file: " + err.Error())
+	switch task := task.(type) {
+	case FullCompactTask:
+		for _, v := range l.sstables {
+			// unlink syscall is called underneath, linux does not remove the file until
+			// no handles are being held to it.
+			if err := os.Remove(v.file.Name()); err != nil {
+				panic("failed to remove old sst file: " + err.Error())
+			}
 		}
+
+		// TODO check if it is okay to clean map and slices this way
+		l.sstables = map[int64]*SST{}
+		l1 := []int64{}
+		for _, v := range newSsts {
+			l1 = append(l1, v.id)
+			l.sstables[v.id] = v
+		}
+
+		l.l0sstables = []int64{}
+		l.levels = [][]int64{}
+
+		l.levels = append(l.levels, l1)
+	case SimpleLeveledCompactTask:
+		for _, v := range task.lowerSsts {
+			if err := os.Remove(l.sstables[v].file.Name()); err != nil {
+				panic("failed to remove old sst file: " + err.Error())
+			}
+			delete(l.sstables, v)
+		}
+
+		for _, v := range task.upperSsts {
+			if err := os.Remove(l.sstables[v].file.Name()); err != nil {
+				panic("failed to remove old sst file: " + err.Error())
+			}
+			delete(l.sstables, v)
+		}
+
+		if task.l0triggered {
+			l.l0sstables = []int64{}
+			l.levels[task.destLevel] = []int64{}
+		} else {
+			l.levels[task.destLevel-1] = []int64{}
+			l.levels[task.destLevel] = []int64{}
+		}
+
+		l1 := []int64{}
+		for _, v := range newSsts {
+			l1 = append(l1, v.id)
+			l.sstables[v.id] = v
+		}
+
+		l.levels[task.destLevel] = l1
 	}
 
-	// TODO check if it is okay to clean map and slices this way
-	l.sstables = map[int64]*SST{}
-	l1 := []int64{}
-	for _, v := range newSsts {
-		l1 = append(l1, v.id)
-		l.sstables[v.id] = v
+	fmt.Println("===================")
+	fmt.Println("AFTER")
+	fmt.Println("LEVEL 0: ", l.l0sstables)
+	for i, v := range l.levels {
+		fmt.Println("LEVEL ", i+1, ": ", v)
 	}
-
-	l.l0sstables = []int64{}
-	l.levels = [][]int64{}
-
-	l.levels = append(l.levels, l1)
-	// fmt.Println("PO sstables: ", len(l.sstables))
-	// fmt.Println("l0: ", len(l.l0sstables))
-	// for i, v := range l.levels {
-	// 	fmt.Println(fmt.Sprintf("level [%d]:", i), len(v))
-	// }
+	fmt.Println("===================")
 }
 
 func (l *LSM) runFlusherThread(ctx context.Context) {
@@ -295,7 +379,7 @@ func (l *LSM) runFlusherThread(ctx context.Context) {
 
 func (l *LSM) runCompactThread(ctx context.Context) {
 	go func() {
-		timer := time.NewTicker(10000 * time.Millisecond)
+		timer := time.NewTicker(6000 * time.Millisecond)
 		for {
 			select {
 			case <-timer.C:

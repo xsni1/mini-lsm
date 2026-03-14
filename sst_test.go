@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -281,5 +282,32 @@ func TestSST(t *testing.T) {
 		assert.True(t, sstIter.IsValid())
 		assert.Equal(t, "key-of-long-val-4", sstIter.Key())
 		assert.Equal(t, strings.Repeat("b", 1000), sstIter.Value())
+	})
+
+	t.Run("sst - create and seek to key", func(t *testing.T) {
+		sstBuilder := NewSSTBuilder()
+
+		// overflow can happen here if the value of the loop is too big, 
+		// as the offset is stored in uint16
+		for i := range 35 {
+			sstBuilder.Add(fmt.Sprint(i), strings.Repeat(fmt.Sprint(i), 1000))
+		}
+
+		sstBuilder.FinishCurrentBlock()
+
+		sst := sstBuilder.Build("2.sst", int64(2))
+		defer os.Remove("2.sst")
+
+
+		sstIter := &SSTIterator{}
+		sstIter.CreateAndSeekToKey(sst, "1")
+
+		cur := 1
+		for sstIter.IsValid() {
+			assert.Equal(t, fmt.Sprint(cur), sstIter.Key())
+			sstIter.Next()
+			cur++
+		}
+
 	})
 }

@@ -22,13 +22,21 @@ func newTestLSM(t *testing.T, memtableSizeLimit int) *LSM {
 	t.Helper()
 
 	ctx, cancel := context.WithCancel(context.Background())
-	lsm := NewLSM(ctx, memtableSizeLimit)
+	const maxLevels = 4
+	lsm := NewLSM(ctx, memtableSizeLimit, maxLevels)
 	// Stop background flusher/compactor threads to keep tests deterministic.
 	cancel()
 
 	lsm.memtablesPath = filepath.Join(t.TempDir(), "%d.sst")
 	// Make TryFlushOldestMemtable flush immediately once a memtable becomes immutable.
 	lsm.memtableMaxAmount = 1
+
+	// Make sure tests exercise the simple leveled compaction strategy.
+	lsm.compactionStrategy = &SimpleLeveledCompact{
+		level0Trigger:    4,
+		sizeRatioTrigger: 200,
+		maxLevels:        maxLevels,
+	}
 
 	return lsm
 }
@@ -99,16 +107,12 @@ func TestCompaction_PreservesAnswers_AfterL0L1Merge(t *testing.T) {
 		oracle[k] = v
 	}
 
-	fmt.Println(len(lsm.l0sstables))
-
 	flushAllImmutables(lsm)
-
-	fmt.Println(len(lsm.l0sstables))
 
 	require.Greater(t, len(lsm.l0sstables), 0)
 	lsm.TryCompact()
 	require.Equal(t, 0, len(lsm.l0sstables))
-	require.Equal(t, 1, len(lsm.levels))
+	require.Equal(t, 4, len(lsm.levels))
 
 	// Phase 2: introduce overwrites/new keys into fresh L0 and compact again.
 	for i := 0; i < 200; i++ {

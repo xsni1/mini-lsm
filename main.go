@@ -19,8 +19,9 @@ func main() {
 
 	loglevel := slog.LevelInfo
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: loglevel}))
+	maxLevels := 4
 
-	lsm := NewLSM(ctx, 12288)
+	lsm := NewLSM(ctx, 12288, maxLevels)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/put", func(w http.ResponseWriter, r *http.Request) {
@@ -54,6 +55,36 @@ func main() {
 		}
 
 		w.Write([]byte(val))
+	})
+
+	mux.HandleFunc("/scan", func(w http.ResponseWriter, r *http.Request) {
+		logger.Info("handling /scan request")
+
+		query := r.URL.Query()
+		start := query.Get("start")
+		end := query.Get("end")
+
+		if start == "" || end == "" {
+			w.WriteHeader(400)
+			return
+		}
+
+		iter := lsm.Scan(start, end)
+
+		for iter.IsValid() {
+			fmt.Println(iter.Key(), iter.Value())
+
+			iter.Next()
+		}
+
+		// val, found := lsm.Get(key)
+		// if !found {
+		// 	w.WriteHeader(404)
+		// 	return
+		// }
+
+
+		// w.Write([]byte(val))
 	})
 
 	server := &http.Server{

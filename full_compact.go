@@ -7,8 +7,6 @@ type FullCompactTask struct {
 	l1 []int64
 }
 
-// Full compact simply
-
 type CompactStrategy interface {
 	Prepare(l0 []int64, levels [][]int64) CompactTask
 }
