@@ -189,13 +189,6 @@ func (l *LSM) TryFlushOldestMemtable() {
 }
 
 func (l *LSM) TryCompact() {
-	fmt.Println("===================")
-	fmt.Println("BEFORE")
-	fmt.Println("LEVEL 0: ", l.l0sstables)
-	for i, v := range l.levels {
-		fmt.Println("LEVEL ", i+1, ": ", v)
-	}
-	fmt.Println("===================")
 	l.memtablesMu.Lock()
 	defer l.memtablesMu.Unlock()
 
@@ -352,14 +345,6 @@ func (l *LSM) TryCompact() {
 
 		l.levels[task.destLevel] = l1
 	}
-
-	fmt.Println("===================")
-	fmt.Println("AFTER")
-	fmt.Println("LEVEL 0: ", l.l0sstables)
-	for i, v := range l.levels {
-		fmt.Println("LEVEL ", i+1, ": ", v)
-	}
-	fmt.Println("===================")
 }
 
 func (l *LSM) runFlusherThread(ctx context.Context) {

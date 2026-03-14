@@ -93,7 +93,7 @@ func (it *MemtableIterator) Value() string {
 func (it *MemtableIterator) Next() {
 	it.cur = it.cur.Next()
 
-	if it.cur != nil && strings.Compare(it.cur.Value.(string), it.upper) == 1 {
+	if it.cur != nil && strings.Compare(it.cur.Key().(string), it.upper) == 1 {
 		it.cur = nil
 	}
 }
