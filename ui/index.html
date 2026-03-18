@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>mini-lsm state</title>
+  <link rel="stylesheet" href="/ui/styles.css">
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <h1>mini-lsm state</h1>
+        <div class="muted" id="updated">loading...</div>
+      </div>
+      <div class="toolbar">
+        <span class="muted">auto-refresh 1s</span>
+        <button onclick="loadState()">Refresh</button>
+      </div>
+    </header>
+
+    <section class="grid" id="metrics"></section>
+
+    <section class="card section">
+      <h2>Storage Paths</h2>
+      <div class="paths" id="paths"></div>
+    </section>
+
+    <section class="card section">
+      <h2>Memtables</h2>
+      <div id="memtables"></div>
+    </section>
+
+    <section class="card section">
+      <h2>L0 SSTables</h2>
+      <div id="l0"></div>
+    </section>
+
+    <section class="card section">
+      <h2>Levels</h2>
+      <div id="levels"></div>
+    </section>
+  </main>
+
+  <script src="/ui/app.js"></script>
+</body>
+</html>
