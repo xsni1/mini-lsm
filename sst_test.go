@@ -287,7 +287,7 @@ func TestSST(t *testing.T) {
 	t.Run("sst - create and seek to key", func(t *testing.T) {
 		sstBuilder := NewSSTBuilder()
 
-		// overflow can happen here if the value of the loop is too big, 
+		// overflow can happen here if the value of the loop is too big,
 		// as the offset is stored in uint16
 		for i := range 35 {
 			sstBuilder.Add(fmt.Sprint(i), strings.Repeat(fmt.Sprint(i), 1000))
@@ -297,7 +297,6 @@ func TestSST(t *testing.T) {
 
 		sst := sstBuilder.Build("2.sst", int64(2))
 		defer os.Remove("2.sst")
-
 
 		sstIter := &SSTIterator{}
 		sstIter.CreateAndSeekToKey(sst, "1")

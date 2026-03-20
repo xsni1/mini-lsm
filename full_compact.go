@@ -27,4 +27,3 @@ func (fc *FullCompact) Prepare(l0sstables []int64, levels [][]int64) CompactTask
 		l1: make([]int64, 0),
 	}
 }
-
